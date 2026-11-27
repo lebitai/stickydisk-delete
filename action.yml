@@ -1,0 +1,40 @@
+name: 'LebitSH Sticky Disk Delete'
+description: 'Drop-in replacement for useblacksmith/stickydisk-delete@v1'
+inputs:
+  delete-key:
+    description: 'Sticky disk key to delete'
+    required: false
+    default: ''
+  delete-docker-cache:
+    description: 'Delete Docker build cache sticky disk'
+    required: false
+    default: 'false'
+runs:
+  using: 'composite'
+  steps:
+    - name: Delete LebitSH Sticky Disk
+      shell: bash
+      env:
+        DELETE_KEY: ${{ inputs.delete-key }}
+        DELETE_DOCKER: ${{ inputs.delete-docker-cache }}
+      run: |
+        set -euo pipefail
+        STORAGE_URL="${LEBIT_STORAGE_URL:-http://172.28.0.1:8082}"
+        JOB_TOKEN="${LEBIT_JOB_TOKEN:-${LEBIT_STICKYDISK_TOKEN:-}}"
+        if [[ -z "${JOB_TOKEN}" ]]; then
+          echo "::notice::LEBIT_JOB_TOKEN not set; skipping LebitSH Sticky Disk deletion."
+          exit 0
+        fi
+        KEY="${DELETE_KEY}"
+        if [[ "${DELETE_DOCKER}" == "true" && -z "${KEY}" ]]; then
+          KEY="Dockerfile"
+        fi
+        if [[ -z "${KEY}" ]]; then
+          echo "::warning::No sticky disk key specified; skipping delete."
+          exit 0
+        fi
+        curl -fsS --max-time 15 -G -X DELETE "${STORAGE_URL%/}/v1/stickydisk" \
+          --data-urlencode "repo=${GITHUB_REPOSITORY:-}" \
+          --data-urlencode "key=${KEY}" \
+          -H "Authorization: Bearer ${JOB_TOKEN}"
+        echo "Deleted LebitSH Sticky Disk key=${KEY}"
